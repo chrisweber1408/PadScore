@@ -56,19 +56,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <!-- Match gewonnen -->
-  <div class="modal" id="winnerModal" hidden>
-    <div class="sheet winner-sheet">
-      <div class="winner-label">MATCH GEWONNEN</div>
-      <div class="winner-name" id="winnerName"></div>
-      <div class="winner-sets" id="winnerSets"></div>
-      <div class="actions">
-        <button class="btn" type="button" id="winnerUndo">↶ Letzten Punkt zurück</button>
-        <button class="btn primary" type="button" id="winnerNew">Neues Match</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Sicherheitsabfrage -->
   <div class="modal" id="confirmModal" hidden>
     <div class="sheet confirm-sheet">
@@ -104,13 +91,6 @@
       </fieldset>
 
       <fieldset>
-        <legend>Match</legend>
-        <label class="opt"><input type="radio" name="bestOf" value="1"> 1 Satz</label>
-        <label class="opt"><input type="radio" name="bestOf" value="3"> Best of 3</label>
-        <label class="opt"><input type="radio" name="bestOf" value="5"> Best of 5</label>
-      </fieldset>
-
-      <fieldset>
         <legend>Controller-Eingabe</legend>
         <label class="opt"><input type="radio" name="inputMode" value="direct"> Direkt (1 Klick = 1 Punkt)</label>
         <label class="opt"><input type="radio" name="inputMode" value="double"> Doppelklick (2× innerhalb 800 ms)</label>
@@ -123,7 +103,8 @@
       </fieldset>
 
       <p class="help">
-        <b>Tasten:</b> Team links: ← / A / W · Team rechts: → / D / K · Undo: Backspace / Z / X / Esc
+        <b>Tasten:</b> Team links: ← / A / W · Team rechts: → / D / K · Undo: Backspace / Z / X / Esc<br>
+        <b>Gamepad (z. B. Xbox):</b> Steuerkreuz links = Team links · Steuerkreuz rechts = Team rechts · Steuerkreuz unten = Undo · alle anderen Tasten sind ohne Funktion
       </p>
 
       <div class="actions">

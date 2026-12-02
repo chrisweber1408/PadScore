@@ -14,7 +14,6 @@
     nameB: 'TEAM B',
     deuce: 'golden',     // 'golden' | 'ad'
     setLength: 6,        // 6 | 4
-    bestOf: 3,           // 1 | 3 | 5
     inputMode: 'direct', // 'direct' | 'double'
     sound: true
   };
@@ -23,8 +22,7 @@
     sets: [],               // [{a, b, winner, tb}]  tb = Tie-Break-Punkte des Verlierers
     games: { a: 0, b: 0 },
     points: { a: 0, b: 0 },
-    tiebreak: false,
-    winner: null
+    tiebreak: false
   });
 
   let settings = Object.assign({}, DEFAULT_SETTINGS);
@@ -66,7 +64,6 @@
   // Spiellogik
   // ------------------------------------------------------------------
   const setsWon = (t) => match.sets.filter((s) => s.winner === t).length;
-  const setsNeeded = () => Math.ceil(Number(settings.bestOf) / 2);
 
   function pushHistory() {
     history.push(JSON.stringify(match));
@@ -74,7 +71,6 @@
   }
 
   function addPoint(t) {
-    if (match.winner) { sound('error'); return; }
     pushHistory();
     const o = other(t);
     const p = match.points;
@@ -109,10 +105,7 @@
       match.sets.push({ a: g.a, b: g.b, winner: t, tb: wasTiebreak ? tbLoserPoints : null });
       match.games = { a: 0, b: 0 };
       match.tiebreak = false;
-      if (setsWon(t) >= setsNeeded()) {
-        match.winner = t;
-        return 'match';
-      }
+      // Kein Match-Ende: es wird einfach mit dem nächsten Satz weitergezählt.
       return 'set';
     }
     if (g.a === N && g.b === N) match.tiebreak = true;
@@ -166,12 +159,7 @@
   // ------------------------------------------------------------------
   // Rendering
   // ------------------------------------------------------------------
-  function dots(t) {
-    let html = '';
-    const won = setsWon(t);
-    for (let i = 0; i < setsNeeded(); i++) html += '<span class="dot' + (i < won ? ' on' : '') + '"></span>';
-    return html;
-  }
+  const MAX_CHIPS = 6; // nur die letzten Sätze in der Mitte anzeigen
 
   function setChip(s) {
     const a = '<span class="' + (s.winner === 'a' ? 'wa' : '') + '">' + s.a + (s.tb != null && s.winner === 'b' ? '<sup>' + s.tb + '</sup>' : '') + '</span>';
@@ -193,33 +181,22 @@
 
     $('gamesA').textContent = match.games.a;
     $('gamesB').textContent = match.games.b;
-    $('setsA').innerHTML = dots('a');
-    $('setsB').innerHTML = dots('b');
+    $('setsA').textContent = 'SÄTZE ' + setsWon('a');
+    $('setsB').textContent = 'SÄTZE ' + setsWon('b');
 
     const phase = $('phase');
-    phase.textContent = match.winner ? 'MATCH ENDE' : v.phase;
-    phase.classList.toggle('hot', !match.winner && v.hot);
+    phase.textContent = v.phase;
+    phase.classList.toggle('hot', v.hot);
 
     $('setHistory').innerHTML = match.sets.length
-      ? '<div class="title">SÄTZE</div>' + match.sets.map(setChip).join('')
+      ? '<div class="title">SÄTZE</div>' + match.sets.slice(-MAX_CHIPS).map(setChip).join('')
       : '';
 
     $('modeInfo').textContent = [
       settings.deuce === 'golden' ? 'Golden Point' : 'Vorteil',
       settings.setLength == 4 ? 'Kurzsatz (4)' : 'Satz bis 6',
-      settings.bestOf == 1 ? '1 Satz' : 'Best of ' + settings.bestOf,
       settings.inputMode === 'double' ? 'Doppelklick' : 'Direkt'
     ].join(' · ');
-
-    // Sieger-Overlay
-    const wm = $('winnerModal');
-    if (match.winner) {
-      $('winnerName').textContent = match.winner === 'a' ? nameA : nameB;
-      $('winnerSets').textContent = match.sets.map((s) => s.a + ':' + s.b).join('   ');
-      wm.hidden = false;
-    } else {
-      wm.hidden = true;
-    }
   }
 
   function flashTeam(t) {
@@ -269,7 +246,6 @@
     game: () => { tone(523, 0, 0.14, 'triangle', 0.35); tone(659, 0.13, 0.14, 'triangle', 0.35); tone(784, 0.26, 0.28, 'triangle', 0.35); },
     // Satzgewinn: längere Fanfare
     set: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, i === 3 ? 0.45 : 0.14, 'triangle', 0.35)); },
-    match: () => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.14, i === 5 ? 0.7 : 0.15, 'triangle', 0.38)); },
     // Undo: absteigender Gleitton
     undo: () => tone(700, 0, 0.28, 'sawtooth', 0.14, 220),
     // Doppelklick-Modus: erster Druck registriert
@@ -364,7 +340,53 @@
     }
     e.preventDefault();
     if (e.repeat) return; // gedrückt gehaltene Taste nicht mehrfach zählen
+    controllerInput(action, 'key');
+  }
+
+  // ------------------------------------------------------------------
+  // Controller-Eingabe mit Duplikat-Schutz: Manche Geräte melden denselben
+  // Druck sowohl als Taste als auch über die Gamepad-API → nur einmal zählen.
+  let lastInput = { action: null, source: null, time: 0 };
+
+  function controllerInput(action, source) {
+    const now = performance.now();
+    if (lastInput.action === action && lastInput.source !== source && now - lastInput.time < 120) return;
+    lastInput = { action, source, time: now };
     trigger(action, true);
+  }
+
+  // ------------------------------------------------------------------
+  // Gamepad-API (z. B. Xbox-Controller)
+  // Solange die Seite Gamepads aktiv abfragt, leitet Chrome/Silk unter Android
+  // die Controller-Tasten an die Seite statt an den Browser – dadurch lösen
+  // L1/R1 (Tab-Wechsel) und B (Zurück) keine Browser-Aktion mehr aus.
+  // Belegt ist nur das Steuerkreuz, alle anderen Tasten bleiben ohne Funktion.
+  // Button-Indizes nach "Standard Gamepad"-Layout.
+  // ------------------------------------------------------------------
+  const PAD_MAP = { 14: 'a', 15: 'b', 13: 'undo' }; // Steuerkreuz links / rechts / unten
+  const PAD_NAMES = {
+    0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2', 8: 'Select/View', 9: 'Start/Menu',
+    10: 'L3', 11: 'R3', 12: 'Pad hoch', 13: 'Pad runter', 14: 'Pad links', 15: 'Pad rechts', 16: 'Home'
+  };
+  const padPrev = {}; // gamepad.index → Array vorheriger Button-Zustände
+
+  function pollGamepads() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < pads.length; i++) {
+      const gp = pads[i];
+      if (!gp) continue;
+      const prev = padPrev[gp.index] || [];
+      const now = gp.buttons.map((b) => b.pressed || b.value > 0.5);
+      now.forEach((pressed, bi) => {
+        if (!pressed || prev[bi]) return; // nur steigende Flanke
+        const action = gp.mapping === 'standard' ? PAD_MAP[bi] : null;
+        $('badgeKey').textContent = 'Pad: ' + (PAD_NAMES[bi] || 'Taste ' + bi) + (action ? '' : ' (ohne Funktion)');
+        requestWakeLock();
+        if (action && !openModal()) controllerInput(action, 'pad');
+      });
+      padPrev[gp.index] = now;
+    }
+    requestAnimationFrame(pollGamepads);
   }
 
   // ------------------------------------------------------------------
@@ -394,7 +416,6 @@
     settings.nameB = f.nameB.value.trim().toUpperCase() || 'TEAM B';
     settings.deuce = radio('deuce') || 'golden';
     settings.setLength = Number(radio('setLength') || 6);
-    settings.bestOf = Number(radio('bestOf') || 3);
     settings.inputMode = radio('inputMode') || 'direct';
     settings.sound = f.sound.checked;
     clearPending();
@@ -533,10 +554,6 @@
     $('confirmNo').addEventListener('click', closeModals);
     $('confirmYes').addEventListener('click', () => { closeModals(); newMatch(); });
 
-    // Sieger-Overlay
-    $('winnerUndo').addEventListener('click', blurAfter(() => undo()));
-    $('winnerNew').addEventListener('click', blurAfter(() => { $('confirmModal').hidden = false; }));
-
     // Einstellungen (live übernehmen)
     const form = $('settingsForm');
     form.addEventListener('input', readSettings);
@@ -566,6 +583,9 @@
     document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
 
     requestWakeLock();
+
+    // Gamepad-Abfrage dauerhaft laufen lassen (hält die Gamepad-API aktiv)
+    if (navigator.getGamepads) requestAnimationFrame(pollGamepads);
 
     // Offline-Support
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {

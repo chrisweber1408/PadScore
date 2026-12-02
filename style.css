@@ -114,14 +114,18 @@ body {
   text-overflow: ellipsis;
   min-width: 0;
 }
-.sets { display: flex; gap: 0.5em; flex: 0 0 auto; }
-.dot {
-  width: clamp(12px, 2.6vh, 26px);
-  height: clamp(12px, 2.6vh, 26px);
-  border-radius: 50%;
-  border: 3px solid var(--c);
+.sets {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: var(--c);
+  border: 2px solid var(--c);
+  border-radius: 8px;
+  padding: 0.1em 0.5em;
+  font-weight: 900;
+  font-size: clamp(12px, 2.8vh, 26px);
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
 }
-.dot.on { background: var(--c); }
 
 .points {
   font-weight: 900;
@@ -328,12 +332,6 @@ legend { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: 0
 .opt { display: flex; align-items: center; gap: 0.5em; font-size: 17px !important; color: #fff !important; cursor: pointer; min-height: 36px; }
 .opt input { width: 22px; height: 22px; accent-color: #fff; }
 .help { font-size: 14px !important; color: var(--dim) !important; margin-top: 0.5vh; }
-
-.winner-sheet { text-align: center; }
-.winner-label { color: var(--dim); font-weight: 800; letter-spacing: 0.2em; font-size: clamp(14px, 3vh, 26px); }
-.winner-name { font-weight: 900; font-size: clamp(36px, 14vh, 130px); line-height: 1.05; margin: 1vh 0; text-transform: uppercase; word-break: break-word; }
-.winner-sets { font-weight: 800; font-size: clamp(18px, 5vh, 44px); font-variant-numeric: tabular-nums; color: #ccc; }
-.winner-sheet .actions { justify-content: center; }
 
 /* ---------- Portrait fallback ---------- */
 @media (orientation: portrait) {

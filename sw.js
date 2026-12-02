@@ -1,6 +1,6 @@
 /* Service Worker – relative Pfade, funktioniert auch unter
    https://<user>.github.io/<repo>/  */
-const CACHE = 'padel-scoreboard-v2';
+const CACHE = 'padel-scoreboard-v3';
 const ASSETS = [
   './',
   './index.html',
