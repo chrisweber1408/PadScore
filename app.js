@@ -8,6 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 800;
+  const APP_VERSION = 'v4'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -587,10 +588,20 @@
     // Gamepad-Abfrage dauerhaft laufen lassen (hält die Gamepad-API aktiv)
     if (navigator.getGamepads) requestAnimationFrame(pollGamepads);
 
+    $('badgeVer').textContent = APP_VERSION;
+
     // Offline-Support
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      // Übernimmt eine neue Version die Kontrolle, einmal neu laden (Spielstand bleibt im localStorage)
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !reloaded) { reloaded = true; location.reload(); }
+      });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW-Registrierung fehlgeschlagen', e));
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+          .then((reg) => reg.update())
+          .catch((e) => console.warn('SW-Registrierung fehlgeschlagen', e));
       });
     }
   }

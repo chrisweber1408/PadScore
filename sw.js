@@ -1,6 +1,6 @@
 /* Service Worker – relative Pfade, funktioniert auch unter
    https://<user>.github.io/<repo>/  */
-const CACHE = 'padel-scoreboard-v3';
+const CACHE = 'padel-scoreboard-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -9,10 +9,14 @@ const ASSETS = [
   './manifest.json',
   './icon.svg'
 ];
+const NETWORK_TIMEOUT_MS = 3000;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      // cache: 'reload' umgeht den HTTP-Cache des Browsers, sonst landen ggf. alte Dateien im neuen Cache
+      .then((cache) => cache.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -24,32 +28,31 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Stale-while-revalidate: sofort aus dem Cache, im Hintergrund aktualisieren.
+// Network-first: online immer die aktuelle Version, offline (oder nach 3 s ohne Antwort) aus dem Cache.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(req, { ignoreSearch: true });
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.ok) cache.put(req, res.clone());
-          return res;
-        })
-        .catch(() => null);
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
 
-      if (cached) {
-        event.waitUntil(network);
-        return cached;
-      }
-      const res = await network;
-      if (res) return res;
-      if (req.mode === 'navigate') {
-        const shell = await cache.match('./index.html');
-        if (shell) return shell;
-      }
-      return new Response('Offline', { status: 503, statusText: 'Offline' });
-    })
-  );
+    const network = fetch(url.href, { cache: 'no-cache' })
+      .then((res) => {
+        if (res && res.ok) cache.put(req, res.clone());
+        return res;
+      })
+      .catch(() => null);
+
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NETWORK_TIMEOUT_MS));
+    const res = await Promise.race([network, timeout]);
+    if (res && res.ok) return res;
+
+    const cached = await cache.match(req, { ignoreSearch: true })
+      || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
+    if (cached) return cached;
+
+    const late = await network; // langsames Netz: doch noch auf die Antwort warten
+    return late || new Response('Offline', { status: 503, statusText: 'Offline' });
+  })());
 });
