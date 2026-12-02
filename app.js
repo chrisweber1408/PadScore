@@ -7,8 +7,8 @@
   // ------------------------------------------------------------------
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
-  const DOUBLE_MS = 800;
-  const APP_VERSION = 'v4'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const DOUBLE_MS = 1200;
+  const APP_VERSION = 'v5'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -279,6 +279,8 @@
     pending = null;
     $('teamA').classList.remove('pending');
     $('teamB').classList.remove('pending');
+    $('btnUndo').classList.remove('pending');
+    $('btnUndo').textContent = '↶ Undo';
   }
 
   function run(action) {
@@ -297,6 +299,7 @@
         pending = { action, time: now, timer: setTimeout(clearPending, DOUBLE_MS) };
         if (action === 'a') $('teamA').classList.add('pending');
         if (action === 'b') $('teamB').classList.add('pending');
+        if (action === 'undo') { $('btnUndo').classList.add('pending'); $('btnUndo').textContent = '↶ NOCHMAL'; }
         sound('arm');
       }
       return;

@@ -342,3 +342,11 @@ legend { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: 0
   .games .val { font-size: clamp(28px, 7vh, 80px); }
   .btn.undo { min-height: 44px; }
 }
+
+/* Doppelklick-Modus: Undo wartet auf zweiten Druck */
+.btn.undo.pending {
+  border: 3px dashed #fff;
+  white-space: normal;
+  background: #fff;
+  color: #000;
+}
