@@ -1,0 +1,525 @@
+/* Padel Scoreboard – Vanilla JS, kein Build-Schritt. */
+'use strict';
+
+(function () {
+  // ------------------------------------------------------------------
+  // Konstanten & Zustand
+  // ------------------------------------------------------------------
+  const STORE_KEY = 'padel-scoreboard-v1';
+  const HISTORY_MAX = 1000;
+  const DOUBLE_MS = 800;
+
+  const DEFAULT_SETTINGS = {
+    nameA: 'TEAM A',
+    nameB: 'TEAM B',
+    deuce: 'golden',     // 'golden' | 'ad'
+    setLength: 6,        // 6 | 4
+    bestOf: 3,           // 1 | 3 | 5
+    inputMode: 'direct', // 'direct' | 'double'
+    sound: true
+  };
+
+  const freshMatch = () => ({
+    sets: [],               // [{a, b, winner, tb}]  tb = Tie-Break-Punkte des Verlierers
+    games: { a: 0, b: 0 },
+    points: { a: 0, b: 0 },
+    tiebreak: false,
+    winner: null
+  });
+
+  let settings = Object.assign({}, DEFAULT_SETTINGS);
+  let match = freshMatch();
+  let history = []; // Stack aus JSON-Snapshots von `match`
+
+  const $ = (id) => document.getElementById(id);
+  const other = (t) => (t === 'a' ? 'b' : 'a');
+
+  // ------------------------------------------------------------------
+  // Persistenz
+  // ------------------------------------------------------------------
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+      if (d.match && d.match.points && d.match.games) match = d.match;
+      if (Array.isArray(d.history)) history = d.history;
+    } catch (e) {
+      console.warn('Spielstand konnte nicht geladen werden', e);
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ settings, match, history }));
+    } catch (e) {
+      // Speicher voll → ältere Undo-Schritte opfern und erneut versuchen
+      if (history.length > 50) {
+        history = history.slice(-50);
+        try { localStorage.setItem(STORE_KEY, JSON.stringify({ settings, match, history })); } catch (_) {}
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Spiellogik
+  // ------------------------------------------------------------------
+  const setsWon = (t) => match.sets.filter((s) => s.winner === t).length;
+  const setsNeeded = () => Math.ceil(Number(settings.bestOf) / 2);
+
+  function pushHistory() {
+    history.push(JSON.stringify(match));
+    if (history.length > HISTORY_MAX) history.shift();
+  }
+
+  function addPoint(t) {
+    if (match.winner) { sound('error'); return; }
+    pushHistory();
+    const o = other(t);
+    const p = match.points;
+    p[t]++;
+
+    let event = 'point';
+    if (match.tiebreak) {
+      if (p[t] >= 7 && p[t] - p[o] >= 2) event = winGame(t);
+    } else if (settings.deuce === 'golden') {
+      if (p[t] >= 4) event = winGame(t);
+    } else if (p[t] >= 4 && p[t] - p[o] >= 2) {
+      event = winGame(t);
+    }
+
+    save();
+    render();
+    flashTeam(t);
+    sound(event === 'point' ? t : event);
+  }
+
+  function winGame(t) {
+    const o = other(t);
+    const g = match.games;
+    const N = Number(settings.setLength);
+    const wasTiebreak = match.tiebreak;
+    const tbLoserPoints = match.points[o];
+
+    g[t]++;
+    match.points = { a: 0, b: 0 };
+
+    if (wasTiebreak || (g[t] >= N && g[t] - g[o] >= 2)) {
+      match.sets.push({ a: g.a, b: g.b, winner: t, tb: wasTiebreak ? tbLoserPoints : null });
+      match.games = { a: 0, b: 0 };
+      match.tiebreak = false;
+      if (setsWon(t) >= setsNeeded()) {
+        match.winner = t;
+        return 'match';
+      }
+      return 'set';
+    }
+    if (g.a === N && g.b === N) match.tiebreak = true;
+    return 'game';
+  }
+
+  function undo() {
+    if (!history.length) { sound('error'); return; }
+    match = JSON.parse(history.pop());
+    save();
+    render();
+    sound('undo');
+  }
+
+  function newMatch() {
+    pushHistory(); // so lässt sich auch ein versehentlicher Reset per Undo zurückholen
+    match = freshMatch();
+    save();
+    render();
+    sound('set');
+  }
+
+  // Anzeige-Texte für Punkte + Phase
+  function pointView() {
+    const a = match.points.a;
+    const b = match.points.b;
+    const name = (t) => (t === 'a' ? settings.nameA : settings.nameB) || (t === 'a' ? 'TEAM A' : 'TEAM B');
+
+    if (match.tiebreak) {
+      return { a: String(a), b: String(b), phase: 'TIE-BREAK', hot: true, adv: null };
+    }
+    const L = ['0', '15', '30', '40'];
+    if (a >= 3 && b >= 3) {
+      if (settings.deuce === 'golden' || a === b) {
+        return settings.deuce === 'golden'
+          ? { a: '40', b: '40', phase: 'GOLDEN POINT', hot: true, adv: null }
+          : { a: '40', b: '40', phase: 'EINSTAND', hot: true, adv: null };
+      }
+      const lead = a > b ? 'a' : 'b';
+      return {
+        a: lead === 'a' ? 'AD' : '40',
+        b: lead === 'b' ? 'AD' : '40',
+        phase: 'VORTEIL ' + name(lead).toUpperCase(),
+        hot: true,
+        adv: lead
+      };
+    }
+    return { a: L[Math.min(a, 3)], b: L[Math.min(b, 3)], phase: 'SATZ ' + (match.sets.length + 1), hot: false, adv: null };
+  }
+
+  // ------------------------------------------------------------------
+  // Rendering
+  // ------------------------------------------------------------------
+  function dots(t) {
+    let html = '';
+    const won = setsWon(t);
+    for (let i = 0; i < setsNeeded(); i++) html += '<span class="dot' + (i < won ? ' on' : '') + '"></span>';
+    return html;
+  }
+
+  function setChip(s) {
+    const a = '<span class="' + (s.winner === 'a' ? 'wa' : '') + '">' + s.a + (s.tb != null && s.winner === 'b' ? '<sup>' + s.tb + '</sup>' : '') + '</span>';
+    const b = '<span class="' + (s.winner === 'b' ? 'wb' : '') + '">' + s.b + (s.tb != null && s.winner === 'a' ? '<sup>' + s.tb + '</sup>' : '') + '</span>';
+    return '<div class="chip">' + a + ':' + b + '</div>';
+  }
+
+  function render() {
+    const nameA = settings.nameA || 'TEAM A';
+    const nameB = settings.nameB || 'TEAM B';
+    $('nameA').textContent = nameA;
+    $('nameB').textContent = nameB;
+
+    const v = pointView();
+    $('pointsA').textContent = v.a;
+    $('pointsB').textContent = v.b;
+    $('teamA').classList.toggle('adv', v.adv === 'a');
+    $('teamB').classList.toggle('adv', v.adv === 'b');
+
+    $('gamesA').textContent = match.games.a;
+    $('gamesB').textContent = match.games.b;
+    $('setsA').innerHTML = dots('a');
+    $('setsB').innerHTML = dots('b');
+
+    const phase = $('phase');
+    phase.textContent = match.winner ? 'MATCH ENDE' : v.phase;
+    phase.classList.toggle('hot', !match.winner && v.hot);
+
+    $('setHistory').innerHTML = match.sets.length
+      ? '<div class="title">SÄTZE</div>' + match.sets.map(setChip).join('')
+      : '';
+
+    $('modeInfo').textContent = [
+      settings.deuce === 'golden' ? 'Golden Point' : 'Vorteil',
+      settings.setLength == 4 ? 'Kurzsatz (4)' : 'Satz bis 6',
+      settings.bestOf == 1 ? '1 Satz' : 'Best of ' + settings.bestOf,
+      settings.inputMode === 'double' ? 'Doppelklick' : 'Direkt'
+    ].join(' · ');
+
+    // Sieger-Overlay
+    const wm = $('winnerModal');
+    if (match.winner) {
+      $('winnerName').textContent = match.winner === 'a' ? nameA : nameB;
+      $('winnerSets').textContent = match.sets.map((s) => s.a + ':' + s.b).join('   ');
+      wm.hidden = false;
+    } else {
+      wm.hidden = true;
+    }
+  }
+
+  function flashTeam(t) {
+    const el = $(t === 'a' ? 'teamA' : 'teamB');
+    el.classList.remove('flash');
+    void el.offsetWidth; // Animation neu starten
+    el.classList.add('flash');
+  }
+
+  // ------------------------------------------------------------------
+  // Audio (Web Audio API Synthesizer)
+  // ------------------------------------------------------------------
+  let actx = null;
+
+  function audio() {
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    if (!actx) actx = new C();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+
+  function tone(freq, start, dur, type, vol, endFreq) {
+    const c = audio();
+    if (!c) return;
+    const t = c.currentTime + start;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.3, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(c.destination);
+    o.start(t);
+    o.stop(t + dur + 0.03);
+  }
+
+  const SOUNDS = {
+    // Team A: ein tiefer Ton
+    a: () => tone(440, 0, 0.22, 'square', 0.18),
+    // Team B: zwei hohe kurze Töne
+    b: () => { tone(988, 0, 0.1, 'square', 0.16); tone(988, 0.14, 0.1, 'square', 0.16); },
+    // Spielgewinn: aufsteigender Dreiklang
+    game: () => { tone(523, 0, 0.14, 'triangle', 0.35); tone(659, 0.13, 0.14, 'triangle', 0.35); tone(784, 0.26, 0.28, 'triangle', 0.35); },
+    // Satzgewinn: längere Fanfare
+    set: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, i === 3 ? 0.45 : 0.14, 'triangle', 0.35)); },
+    match: () => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.14, i === 5 ? 0.7 : 0.15, 'triangle', 0.38)); },
+    // Undo: absteigender Gleitton
+    undo: () => tone(700, 0, 0.28, 'sawtooth', 0.14, 220),
+    // Doppelklick-Modus: erster Druck registriert
+    arm: () => tone(1500, 0, 0.035, 'sine', 0.12),
+    error: () => tone(140, 0, 0.25, 'square', 0.15)
+  };
+
+  function sound(name) {
+    if (!settings.sound || !SOUNDS[name]) return;
+    try { SOUNDS[name](); } catch (e) { /* Audio nicht verfügbar */ }
+  }
+
+  // ------------------------------------------------------------------
+  // Eingabe: Tastatur (Bluetooth-Controller) & Touch
+  // ------------------------------------------------------------------
+  const KEY_MAP = {
+    ArrowLeft: 'a', a: 'a', A: 'a', w: 'a', W: 'a',
+    ArrowRight: 'b', d: 'b', D: 'b', k: 'b', K: 'b',
+    Backspace: 'undo', Escape: 'undo', z: 'undo', Z: 'undo', x: 'undo', X: 'undo'
+  };
+  // Fallback über physische Tastencodes (z. B. deutsches Layout: Z/Y vertauscht)
+  const CODE_MAP = {
+    KeyA: 'a', KeyW: 'a', KeyD: 'b', KeyK: 'b', KeyZ: 'undo', KeyX: 'undo'
+  };
+
+  let pending = null; // { action, time, timer }
+
+  function clearPending() {
+    if (pending) clearTimeout(pending.timer);
+    pending = null;
+    $('teamA').classList.remove('pending');
+    $('teamB').classList.remove('pending');
+  }
+
+  function run(action) {
+    if (action === 'undo') undo();
+    else addPoint(action);
+  }
+
+  function trigger(action, fromController) {
+    if (fromController && settings.inputMode === 'double') {
+      const now = performance.now();
+      if (pending && pending.action === action && now - pending.time <= DOUBLE_MS) {
+        clearPending();
+        run(action);
+      } else {
+        clearPending();
+        pending = { action, time: now, timer: setTimeout(clearPending, DOUBLE_MS) };
+        if (action === 'a') $('teamA').classList.add('pending');
+        if (action === 'b') $('teamB').classList.add('pending');
+        sound('arm');
+      }
+      return;
+    }
+    run(action);
+  }
+
+  const openModal = () => {
+    const m = document.querySelector('#settingsModal:not([hidden]), #confirmModal:not([hidden])');
+    return m;
+  };
+
+  function keyLabel(e) {
+    return e.key === ' ' ? 'Space' : e.key + (e.code && e.code !== e.key ? ' (' + e.code + ')' : '');
+  }
+
+  function onKeyDown(e) {
+    $('badgeKey').textContent = 'Taste: ' + keyLabel(e);
+    requestWakeLock();
+
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      if (e.key === 'Escape') { e.preventDefault(); closeModals(); }
+      return;
+    }
+
+    const modal = openModal();
+    if (modal) {
+      if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); closeModals(); }
+      return;
+    }
+
+    const action = KEY_MAP[e.key] || CODE_MAP[e.code];
+    if (!action) return;
+    e.preventDefault();
+    if (e.repeat) return; // gedrückt gehaltene Taste nicht mehrfach zählen
+    trigger(action, true);
+  }
+
+  // ------------------------------------------------------------------
+  // Modals
+  // ------------------------------------------------------------------
+  function closeModals() {
+    $('settingsModal').hidden = true;
+    $('confirmModal').hidden = true;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+
+  function openSettings() {
+    const f = $('settingsForm');
+    f.nameA.value = settings.nameA;
+    f.nameB.value = settings.nameB;
+    f.querySelectorAll('input[type="radio"]').forEach((r) => {
+      r.checked = String(settings[r.name]) === r.value;
+    });
+    f.sound.checked = !!settings.sound;
+    $('settingsModal').hidden = false;
+  }
+
+  function readSettings() {
+    const f = $('settingsForm');
+    const radio = (n) => { const r = f.querySelector('input[name="' + n + '"]:checked'); return r ? r.value : null; };
+    settings.nameA = f.nameA.value.trim().toUpperCase() || 'TEAM A';
+    settings.nameB = f.nameB.value.trim().toUpperCase() || 'TEAM B';
+    settings.deuce = radio('deuce') || 'golden';
+    settings.setLength = Number(radio('setLength') || 6);
+    settings.bestOf = Number(radio('bestOf') || 3);
+    settings.inputMode = radio('inputMode') || 'direct';
+    settings.sound = f.sound.checked;
+    clearPending();
+    save();
+    render();
+  }
+
+  // ------------------------------------------------------------------
+  // Vollbild
+  // ------------------------------------------------------------------
+  const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+
+  function toggleFullscreen() {
+    const de = document.documentElement;
+    try {
+      if (!isFullscreen()) {
+        const req = de.requestFullscreen || de.webkitRequestFullscreen;
+        if (!req) return;
+        const r = req.call(de, { navigationUI: 'hide' });
+        const after = () => {
+          if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+          requestWakeLock();
+        };
+        if (r && r.then) r.then(after).catch(() => {}); else after();
+      } else {
+        const ex = document.exitFullscreen || document.webkitExitFullscreen;
+        if (ex) {
+          const r = ex.call(document);
+          if (r && r.catch) r.catch(() => {});
+        }
+      }
+    } catch (e) { /* ignorieren */ }
+  }
+
+  function updateFullscreenButton() {
+    $('btnFullscreen').textContent = isFullscreen() ? '✕ Vollbild beenden' : '⛶ Vollbild starten';
+  }
+
+  // ------------------------------------------------------------------
+  // Screen Wake Lock
+  // ------------------------------------------------------------------
+  let wakeLock = null;
+
+  function setWakeBadge(state, detail) {
+    const b = $('badgeWake');
+    if (state === 'na') { b.innerHTML = 'Wake Lock: <span class="off">n/v</span>'; return; }
+    b.innerHTML = state
+      ? 'Wake Lock: <span class="on">● aktiv</span>'
+      : 'Wake Lock: <span class="off">○ aus</span>' + (detail ? ' (' + detail + ')' : '');
+  }
+
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator)) { setWakeBadge('na'); return; }
+    if (document.visibilityState !== 'visible') return;
+    if (wakeLock && !wakeLock.released) return;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      setWakeBadge(true);
+      wakeLock.addEventListener('release', () => setWakeBadge(false));
+    } catch (e) {
+      setWakeBadge(false, e.name);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Init
+  // ------------------------------------------------------------------
+  function blurAfter(fn) {
+    return function (e) { fn(e); if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); };
+  }
+
+  function init() {
+    load();
+    render();
+    updateFullscreenButton();
+
+    window.addEventListener('keydown', onKeyDown);
+
+    // Touch-Flächen
+    $('teamA').addEventListener('click', () => trigger('a', false));
+    $('teamB').addEventListener('click', () => trigger('b', false));
+    $('btnUndo').addEventListener('click', blurAfter(() => undo()));
+
+    // Leiste
+    $('btnFullscreen').addEventListener('click', blurAfter(toggleFullscreen));
+    $('btnSettings').addEventListener('click', blurAfter(openSettings));
+    $('btnNew').addEventListener('click', blurAfter(() => { $('confirmModal').hidden = false; }));
+
+    // Bestätigung
+    $('confirmNo').addEventListener('click', closeModals);
+    $('confirmYes').addEventListener('click', () => { closeModals(); newMatch(); });
+
+    // Sieger-Overlay
+    $('winnerUndo').addEventListener('click', blurAfter(() => undo()));
+    $('winnerNew').addEventListener('click', blurAfter(() => { $('confirmModal').hidden = false; }));
+
+    // Einstellungen (live übernehmen)
+    const form = $('settingsForm');
+    form.addEventListener('input', readSettings);
+    form.addEventListener('change', readSettings);
+    form.addEventListener('submit', (e) => { e.preventDefault(); closeModals(); });
+    $('settingsClose').addEventListener('click', closeModals);
+    $('soundTest').addEventListener('click', () => {
+      // Spielt alle Töne nacheinander – auch wenn der Ton gerade stumm ist
+      [['a', 0], ['b', 450], ['game', 900], ['undo', 1600]].forEach(([n, ms]) => {
+        setTimeout(() => { try { SOUNDS[n](); } catch (_) {} }, ms);
+      });
+    });
+    // Klick auf den abgedunkelten Hintergrund schließt Dialoge
+    ['settingsModal', 'confirmModal'].forEach((id) => {
+      $(id).addEventListener('click', (e) => { if (e.target.id === id) closeModals(); });
+    });
+
+    // Audio + Wake Lock brauchen oft eine Nutzerinteraktion
+    const unlock = () => { audio(); requestWakeLock(); };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
+    });
+    document.addEventListener('fullscreenchange', () => { updateFullscreenButton(); requestWakeLock(); });
+    document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+
+    requestWakeLock();
+
+    // Offline-Support
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW-Registrierung fehlgeschlagen', e));
+      });
+    }
+  }
+
+  init();
+})();

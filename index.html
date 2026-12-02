@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>Padel Scoreboard</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <button id="btnFullscreen" class="btn primary" type="button">⛶ Vollbild starten</button>
+    <div id="modeInfo" class="mode-info"></div>
+    <div class="bar-right">
+      <button id="btnNew" class="btn" type="button">Neues Match</button>
+      <button id="btnSettings" class="btn" type="button" aria-label="Einstellungen">⚙ Einstellungen</button>
+    </div>
+  </header>
+
+  <main class="board">
+    <section class="team team-a" id="teamA" data-team="a" aria-label="Punkt für Team A">
+      <div class="team-head">
+        <span class="name" id="nameA">TEAM A</span>
+        <span class="sets" id="setsA"></span>
+      </div>
+      <div class="points" id="pointsA">0</div>
+      <div class="games"><span class="label">GAMES</span><span class="val" id="gamesA">0</span></div>
+      <div class="pending-hint">NOCHMAL DRÜCKEN</div>
+    </section>
+
+    <section class="center">
+      <div class="phase" id="phase"></div>
+      <div class="set-history" id="setHistory"></div>
+      <button id="btnUndo" class="btn undo" type="button">↶ Undo</button>
+    </section>
+
+    <section class="team team-b" id="teamB" data-team="b" aria-label="Punkt für Team B">
+      <div class="team-head">
+        <span class="name" id="nameB">TEAM B</span>
+        <span class="sets" id="setsB"></span>
+      </div>
+      <div class="points" id="pointsB">0</div>
+      <div class="games"><span class="label">GAMES</span><span class="val" id="gamesB">0</span></div>
+      <div class="pending-hint">NOCHMAL DRÜCKEN</div>
+    </section>
+  </main>
+
+  <div class="badge" id="badge">
+    <span id="badgeWake">Wake Lock: –</span> · <span id="badgeKey">Taste: –</span>
+  </div>
+
+  <!-- Match gewonnen -->
+  <div class="modal" id="winnerModal" hidden>
+    <div class="sheet winner-sheet">
+      <div class="winner-label">MATCH GEWONNEN</div>
+      <div class="winner-name" id="winnerName"></div>
+      <div class="winner-sets" id="winnerSets"></div>
+      <div class="actions">
+        <button class="btn" type="button" id="winnerUndo">↶ Letzten Punkt zurück</button>
+        <button class="btn primary" type="button" id="winnerNew">Neues Match</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sicherheitsabfrage -->
+  <div class="modal" id="confirmModal" hidden>
+    <div class="sheet confirm-sheet">
+      <h2>Neues Match starten?</h2>
+      <p>Der aktuelle Spielstand wird zurückgesetzt. (Kann danach per Undo wiederhergestellt werden.)</p>
+      <div class="actions">
+        <button class="btn" type="button" id="confirmNo">Abbrechen</button>
+        <button class="btn danger" type="button" id="confirmYes">Ja, neues Match</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Einstellungen -->
+  <div class="modal" id="settingsModal" hidden>
+    <form class="sheet settings-sheet" id="settingsForm" autocomplete="off">
+      <h2>Einstellungen</h2>
+
+      <div class="row two">
+        <label>Team links<input type="text" name="nameA" maxlength="16"></label>
+        <label>Team rechts<input type="text" name="nameB" maxlength="16"></label>
+      </div>
+
+      <fieldset>
+        <legend>Bei 40:40</legend>
+        <label class="opt"><input type="radio" name="deuce" value="golden"> Golden Point</label>
+        <label class="opt"><input type="radio" name="deuce" value="ad"> Vorteil (Ad)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Satzlänge</legend>
+        <label class="opt"><input type="radio" name="setLength" value="6"> Bis 6 Games (Tie-Break bei 6:6)</label>
+        <label class="opt"><input type="radio" name="setLength" value="4"> Kurzsatz bis 4 Games (Tie-Break bei 4:4)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Match</legend>
+        <label class="opt"><input type="radio" name="bestOf" value="1"> 1 Satz</label>
+        <label class="opt"><input type="radio" name="bestOf" value="3"> Best of 3</label>
+        <label class="opt"><input type="radio" name="bestOf" value="5"> Best of 5</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Controller-Eingabe</legend>
+        <label class="opt"><input type="radio" name="inputMode" value="direct"> Direkt (1 Klick = 1 Punkt)</label>
+        <label class="opt"><input type="radio" name="inputMode" value="double"> Doppelklick (2× innerhalb 800 ms)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Ton</legend>
+        <label class="opt"><input type="checkbox" name="sound"> Akustisches Feedback</label>
+        <button class="btn small" type="button" id="soundTest">Ton testen</button>
+      </fieldset>
+
+      <p class="help">
+        <b>Tasten:</b> Team links: ← / A / W · Team rechts: → / D / K · Undo: Backspace / Z / X / Esc
+      </p>
+
+      <div class="actions">
+        <button class="btn primary" type="button" id="settingsClose">Fertig</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
