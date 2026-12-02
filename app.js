@@ -339,6 +339,8 @@
   function onKeyDown(e) {
     $('badgeKey').textContent = 'Taste: ' + keyLabel(e);
     requestWakeLock();
+    armBackTrap();
+    if (e.key !== 'Escape') restoreFullscreen();
 
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = e.target && e.target.tagName;
@@ -354,7 +356,12 @@
     }
 
     const action = KEY_MAP[e.key] || CODE_MAP[e.code];
-    if (!action) return;
+    // Alle anderen Tasten sind unbelegt: Browser-Standardaktionen (Zurück,
+    // Enter auf fokussiertem Button, Space-Scrollen, Tab …) werden unterdrückt.
+    if (!action) {
+      if (!/^F\d+$/.test(e.key)) e.preventDefault();
+      return;
+    }
     e.preventDefault();
     if (e.repeat) return; // gedrückt gehaltene Taste nicht mehrfach zählen
     trigger(action, true);
@@ -399,27 +406,73 @@
   // Vollbild
   // ------------------------------------------------------------------
   const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  // true, solange der Nutzer Vollbild will. Wird Vollbild ungewollt beendet
+  // (z. B. Zurück-Taste am Controller), holt der nächste Tastendruck es zurück.
+  let wantFullscreen = false;
+
+  function enterFullscreen() {
+    const de = document.documentElement;
+    const req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (!req) return;
+    try {
+      const r = req.call(de, { navigationUI: 'hide' });
+      const after = () => {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+        requestWakeLock();
+      };
+      if (r && r.then) r.then(after).catch(() => {}); else after();
+    } catch (e) { /* ignorieren */ }
+  }
 
   function toggleFullscreen() {
-    const de = document.documentElement;
+    if (!isFullscreen()) {
+      wantFullscreen = true;
+      enterFullscreen();
+    } else {
+      wantFullscreen = false;
+      const ex = document.exitFullscreen || document.webkitExitFullscreen;
+      try {
+        const r = ex && ex.call(document);
+        if (r && r.catch) r.catch(() => {});
+      } catch (e) { /* ignorieren */ }
+    }
+  }
+
+  function restoreFullscreen() {
+    if (wantFullscreen && !isFullscreen()) enterFullscreen();
+  }
+
+  // ------------------------------------------------------------------
+  // Zurück-Taste abfangen (z. B. B-Taste am Xbox-Controller unter Android)
+  // Puffer aus History-Einträgen: jedes "Zurück" verbraucht nur einen davon
+  // und die App bleibt offen. Aufgefüllt wird bei jeder Nutzerinteraktion,
+  // weil Chrome History-Einträge ohne Interaktion beim Zurückgehen überspringt.
+  // ------------------------------------------------------------------
+  const TRAP_DEPTH = 5;
+  let trapBuffer = (window.history.state && window.history.state.padelTrap) || 0;
+
+  function armBackTrap() {
     try {
-      if (!isFullscreen()) {
-        const req = de.requestFullscreen || de.webkitRequestFullscreen;
-        if (!req) return;
-        const r = req.call(de, { navigationUI: 'hide' });
-        const after = () => {
-          if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-          requestWakeLock();
-        };
-        if (r && r.then) r.then(after).catch(() => {}); else after();
-      } else {
-        const ex = document.exitFullscreen || document.webkitExitFullscreen;
-        if (ex) {
-          const r = ex.call(document);
-          if (r && r.catch) r.catch(() => {});
-        }
+      while (trapBuffer < TRAP_DEPTH) {
+        trapBuffer++;
+        window.history.pushState({ padelTrap: trapBuffer }, '', location.href);
       }
     } catch (e) { /* ignorieren */ }
+  }
+
+  let toastTimer = null;
+  function showToast(text) {
+    const t = $('toast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 1500);
+  }
+
+  function onPopState(e) {
+    trapBuffer = (e.state && e.state.padelTrap) || 0;
+    $('badgeKey').textContent = 'Taste: Zurück (blockiert)';
+    showToast('Zurück-Taste blockiert');
   }
 
   function updateFullscreenButton() {
@@ -502,8 +555,9 @@
     });
 
     // Audio + Wake Lock brauchen oft eine Nutzerinteraktion
-    const unlock = () => { audio(); requestWakeLock(); };
+    const unlock = () => { audio(); requestWakeLock(); armBackTrap(); };
     window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('popstate', onPopState);
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') requestWakeLock();

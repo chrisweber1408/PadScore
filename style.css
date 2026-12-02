@@ -253,6 +253,22 @@ body {
 .badge .on { color: #3ddc63; }
 .badge .off { color: #e05555; }
 
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 14vh;
+  transform: translateX(-50%);
+  z-index: 20;
+  background: #fff;
+  color: #000;
+  font-weight: 900;
+  font-size: clamp(14px, 3vh, 26px);
+  padding: 0.5em 1em;
+  border-radius: 10px;
+  pointer-events: none;
+}
+.toast[hidden] { display: none; }
+
 /* ---------- Modals ---------- */
 .modal {
   position: fixed;
