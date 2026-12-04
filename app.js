@@ -8,7 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 1200;
-  const APP_VERSION = 'v5'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const APP_VERSION = 'v6'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -16,8 +16,13 @@
     deuce: 'golden',     // 'golden' | 'ad'
     setLength: 6,        // 6 | 4
     inputMode: 'direct', // 'direct' | 'double'
-    sound: true
+    sound: true,
+    // Controller-Belegung (anlernbar in den Einstellungen).
+    // {t:'pad', i:<Button-Index>} oder {t:'key', code, key}
+    // Standard: L1 = Team links, R1 = Team rechts, B = Undo (Standard-Gamepad-Layout)
+    binds: { a: { t: 'pad', i: 4 }, b: { t: 'pad', i: 5 }, undo: { t: 'pad', i: 1 } }
   };
+  const DEFAULT_BINDS = JSON.stringify(DEFAULT_SETTINGS.binds);
 
   const freshMatch = () => ({
     sets: [],               // [{a, b, winner, tb}]  tb = Tie-Break-Punkte des Verlierers
@@ -26,7 +31,7 @@
     tiebreak: false
   });
 
-  let settings = Object.assign({}, DEFAULT_SETTINGS);
+  let settings = Object.assign({}, DEFAULT_SETTINGS, { binds: JSON.parse(DEFAULT_BINDS) });
   let match = freshMatch();
   let history = []; // Stack aus JSON-Snapshots von `match`
 
@@ -42,6 +47,7 @@
       if (!raw) return;
       const d = JSON.parse(raw);
       settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+      settings.binds = Object.assign(JSON.parse(DEFAULT_BINDS), settings.binds || {});
       if (d.match && d.match.points && d.match.games) match = d.match;
       if (Array.isArray(d.history)) history = d.history;
     } catch (e) {
@@ -322,6 +328,14 @@
     armBackTrap();
     if (e.key !== 'Escape') restoreFullscreen();
 
+    // Anlern-Modus: nächste Taste wird der gewählten Aktion zugewiesen
+    if (learning) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (e.key === 'Escape') stopLearning(); else assignBind(learning, { t: 'key', code: e.code, key: e.key });
+      return;
+    }
+
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
@@ -335,7 +349,7 @@
       return;
     }
 
-    const action = KEY_MAP[e.key] || CODE_MAP[e.code];
+    const action = actionForKey(e) || KEY_MAP[e.key] || CODE_MAP[e.code];
     // Alle anderen Tasten sind unbelegt: Browser-Standardaktionen (Zurück,
     // Enter auf fokussiertem Button, Space-Scrollen, Tab …) werden unterdrückt.
     if (!action) {
@@ -364,15 +378,31 @@
   // Solange die Seite Gamepads aktiv abfragt, leitet Chrome/Silk unter Android
   // die Controller-Tasten an die Seite statt an den Browser – dadurch lösen
   // L1/R1 (Tab-Wechsel) und B (Zurück) keine Browser-Aktion mehr aus.
-  // Belegt ist nur das Steuerkreuz, alle anderen Tasten bleiben ohne Funktion.
-  // Button-Indizes nach "Standard Gamepad"-Layout.
+  // Belegt sind nur die drei Tasten aus settings.binds (Standard L1 / R1 / B),
+  // alle anderen Tasten bleiben ohne Funktion.
   // ------------------------------------------------------------------
-  const PAD_MAP = { 14: 'a', 15: 'b', 13: 'undo' }; // Steuerkreuz links / rechts / unten
+  // Namen nach "Standard Gamepad"-Layout (bei anderen Controllern evtl. abweichend)
   const PAD_NAMES = {
-    0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2', 8: 'Select/View', 9: 'Start/Menu',
+    0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2', 8: 'Select', 9: 'Start',
     10: 'L3', 11: 'R3', 12: 'Pad hoch', 13: 'Pad runter', 14: 'Pad links', 15: 'Pad rechts', 16: 'Home'
   };
+  const ACTION_NAMES = { a: 'Team links', b: 'Team rechts', undo: 'Undo' };
   const padPrev = {}; // gamepad.index → Array vorheriger Button-Zustände
+
+  function padLabel(i) {
+    return PAD_NAMES[i] ? PAD_NAMES[i] + ' (Nr. ' + i + ')' : 'Taste Nr. ' + i;
+  }
+
+  function actionForPad(i) {
+    const b = settings.binds || {};
+    return Object.keys(ACTION_NAMES).find((act) => b[act] && b[act].t === 'pad' && b[act].i === i) || null;
+  }
+
+  function actionForKey(e) {
+    const b = settings.binds || {};
+    return Object.keys(ACTION_NAMES).find((act) => b[act] && b[act].t === 'key' &&
+      (b[act].code ? b[act].code === e.code : b[act].key === e.key)) || null;
+  }
 
   function pollGamepads() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -383,9 +413,10 @@
       const now = gp.buttons.map((b) => b.pressed || b.value > 0.5);
       now.forEach((pressed, bi) => {
         if (!pressed || prev[bi]) return; // nur steigende Flanke
-        const action = gp.mapping === 'standard' ? PAD_MAP[bi] : null;
-        $('badgeKey').textContent = 'Pad: ' + (PAD_NAMES[bi] || 'Taste ' + bi) + (action ? '' : ' (ohne Funktion)');
         requestWakeLock();
+        if (learning) { assignBind(learning, { t: 'pad', i: bi }); return; }
+        const action = actionForPad(bi);
+        $('badgeKey').textContent = 'Pad: ' + padLabel(bi) + (action ? ' → ' + ACTION_NAMES[action] : ' (ohne Funktion)');
         if (action && !openModal()) controllerInput(action, 'pad');
       });
       padPrev[gp.index] = now;
@@ -394,9 +425,64 @@
   }
 
   // ------------------------------------------------------------------
+  // Tasten anlernen (Einstellungen)
+  // ------------------------------------------------------------------
+  let learning = null; // 'a' | 'b' | 'undo' | null
+
+  function bindLabel(b) {
+    if (!b) return '– nicht belegt –';
+    if (b.t === 'pad') return 'Controller: ' + padLabel(b.i);
+    return 'Tastatur: ' + (b.key === ' ' ? 'Space' : b.key);
+  }
+
+  function sameBind(x, y) {
+    if (!x || !y || x.t !== y.t) return false;
+    return x.t === 'pad' ? x.i === y.i : (x.code || x.key) === (y.code || y.key);
+  }
+
+  function updateBindUI() {
+    Object.keys(ACTION_NAMES).forEach((act) => {
+      const btn = document.querySelector('[data-learn="' + act + '"]');
+      if (!btn) return;
+      btn.classList.toggle('learning', learning === act);
+      btn.textContent = learning === act ? 'Jetzt Taste am Controller drücken …' : bindLabel(settings.binds[act]);
+    });
+  }
+
+  function startLearning(act) {
+    learning = learning === act ? null : act;
+    updateBindUI();
+  }
+
+  function stopLearning() {
+    learning = null;
+    updateBindUI();
+  }
+
+  function assignBind(act, bind) {
+    // Dieselbe Taste darf nur eine Aktion haben
+    Object.keys(settings.binds).forEach((other) => {
+      if (other !== act && sameBind(settings.binds[other], bind)) settings.binds[other] = null;
+    });
+    settings.binds[act] = bind;
+    learning = null;
+    save();
+    updateBindUI();
+    sound('arm');
+  }
+
+  function resetBinds() {
+    settings.binds = JSON.parse(DEFAULT_BINDS);
+    learning = null;
+    save();
+    updateBindUI();
+  }
+
+  // ------------------------------------------------------------------
   // Modals
   // ------------------------------------------------------------------
   function closeModals() {
+    stopLearning();
     $('settingsModal').hidden = true;
     $('confirmModal').hidden = true;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -410,6 +496,7 @@
       r.checked = String(settings[r.name]) === r.value;
     });
     f.sound.checked = !!settings.sound;
+    updateBindUI();
     $('settingsModal').hidden = false;
   }
 
@@ -564,6 +651,10 @@
     form.addEventListener('change', readSettings);
     form.addEventListener('submit', (e) => { e.preventDefault(); closeModals(); });
     $('settingsClose').addEventListener('click', closeModals);
+    document.querySelectorAll('[data-learn]').forEach((btn) => {
+      btn.addEventListener('click', () => startLearning(btn.dataset.learn));
+    });
+    $('bindsReset').addEventListener('click', resetBinds);
     $('soundTest').addEventListener('click', () => {
       // Spielt alle Töne nacheinander – auch wenn der Ton gerade stumm ist
       [['a', 0], ['b', 450], ['game', 900], ['undo', 1600]].forEach(([n, ms]) => {

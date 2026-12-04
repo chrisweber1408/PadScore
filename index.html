@@ -96,6 +96,14 @@
         <label class="opt"><input type="radio" name="inputMode" value="double"> Doppelklick (2× innerhalb 1,2 s)</label>
       </fieldset>
 
+      <fieldset class="binds">
+        <legend>Controller-Tasten (antippen, dann Taste am Controller drücken)</legend>
+        <div class="bind-row"><span>Team links</span><button class="btn small bind" type="button" data-learn="a"></button></div>
+        <div class="bind-row"><span>Team rechts</span><button class="btn small bind" type="button" data-learn="b"></button></div>
+        <div class="bind-row"><span>Undo</span><button class="btn small bind" type="button" data-learn="undo"></button></div>
+        <button class="btn small" type="button" id="bindsReset">Standard (L1 / R1 / B)</button>
+      </fieldset>
+
       <fieldset>
         <legend>Ton</legend>
         <label class="opt"><input type="checkbox" name="sound"> Akustisches Feedback</label>
@@ -104,7 +112,7 @@
 
       <p class="help">
         <b>Tasten:</b> Team links: ← / A / W · Team rechts: → / D / K · Undo: Backspace / Z / X / Esc<br>
-        <b>Gamepad (z. B. Xbox):</b> Steuerkreuz links = Team links · Steuerkreuz rechts = Team rechts · Steuerkreuz unten = Undo · alle anderen Tasten sind ohne Funktion
+        <b>Controller:</b> Standard L1 = Team links · R1 = Team rechts · B = Undo · alle anderen Tasten sind ohne Funktion. Das Badge unten rechts zeigt, welche Taste ankommt.
       </p>
 
       <div class="actions">

@@ -350,3 +350,11 @@ legend { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: 0
   background: #fff;
   color: #000;
 }
+
+/* Controller-Tasten anlernen */
+.binds { flex-direction: column; align-items: stretch; }
+.bind-row { display: flex; align-items: center; justify-content: space-between; gap: 1em; }
+.bind-row span { font-size: 17px; font-weight: 700; color: #fff; }
+.btn.bind { min-width: 55%; text-align: left; }
+.btn.bind.learning { background: #fff; color: #000; border: 2px dashed #000; outline: 3px solid #fff; }
+.binds #bindsReset { align-self: flex-start; margin-top: 0.4em; }
