@@ -358,3 +358,18 @@ legend { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: 0
 .btn.bind { min-width: 55%; text-align: left; }
 .btn.bind.learning { background: #fff; color: #000; border: 2px dashed #000; outline: 3px solid #fff; }
 .binds #bindsReset { align-self: flex-start; margin-top: 0.4em; }
+
+/* Einstellungen: Auswahl deutlich sichtbar */
+.opt {
+  border: 2px solid #444;
+  border-radius: 10px;
+  padding: 0.35em 0.8em;
+  color: #9a9a9a !important;
+}
+.opt.selected {
+  background: #fff;
+  border-color: #fff;
+  color: #000 !important;
+  font-weight: 900;
+}
+.opt input { accent-color: #000; }

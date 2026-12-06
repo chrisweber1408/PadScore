@@ -8,7 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 1200;
-  const APP_VERSION = 'v7'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const APP_VERSION = 'v8'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -17,7 +17,7 @@
     setLength: 6,        // 6 | 4
     inputMode: 'direct', // 'direct' | 'double'
     sound: true,
-    tiebreak: false,     // false = bei 6:6 (bzw. 4:4) normal weiter, Satz mit 2 Games Vorsprung
+    tiebreak: false,     // false = bei 6:6 (bzw. 4:4) entscheidet das nächste Game (7:6), true = Tie-Break
     // Controller-Belegung (anlernbar in den Einstellungen).
     // {t:'pad', i:<Button-Index>} oder {t:'key', code, key}
     // Standard: L1 = Team links, R1 = Team rechts, B = Undo (Standard-Gamepad-Layout)
@@ -118,7 +118,9 @@
     g[t]++;
     match.points = { a: 0, b: 0 };
 
-    if (wasTiebreak || (g[t] >= N && g[t] - g[o] >= 2)) {
+    // Satzgewinn: N Games mit 2 Vorsprung, oder ohne Tie-Break das Entscheidungs-Game nach N:N (7:6)
+    const decider = !settings.tiebreak && g[t] === N + 1 && g[o] === N;
+    if (wasTiebreak || decider || (g[t] >= N && g[t] - g[o] >= 2)) {
       match.sets.push({ a: g.a, b: g.b, winner: t, tb: wasTiebreak ? tbLoserPoints : null });
       match.games = { a: 0, b: 0 };
       match.tiebreak = false;
@@ -170,7 +172,13 @@
         adv: lead
       };
     }
-    return { a: L[Math.min(a, 3)], b: L[Math.min(b, 3)], phase: 'SATZ ' + (match.sets.length + 1), hot: false, adv: null };
+    const N = Number(settings.setLength);
+    const deciderGame = !settings.tiebreak && match.games.a === N && match.games.b === N;
+    return {
+      a: L[Math.min(a, 3)], b: L[Math.min(b, 3)],
+      phase: deciderGame ? 'ENTSCHEIDUNGS-GAME' : 'SATZ ' + (match.sets.length + 1),
+      hot: deciderGame, adv: null
+    };
   }
 
   // ------------------------------------------------------------------
@@ -499,6 +507,14 @@
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
 
+  // Ausgewählte Optionen deutlich hervorheben (Klasse statt :has() für ältere Browser)
+  function syncOptUI() {
+    document.querySelectorAll("#settingsForm .opt").forEach((l) => {
+      const i = l.querySelector("input");
+      l.classList.toggle("selected", !!(i && i.checked));
+    });
+  }
+
   function openSettings() {
     const f = $('settingsForm');
     f.nameA.value = settings.nameA;
@@ -507,6 +523,7 @@
       r.checked = String(settings[r.name]) === r.value;
     });
     f.sound.checked = !!settings.sound;
+    syncOptUI();
     updateBindUI();
     $('settingsModal').hidden = false;
   }
@@ -521,6 +538,7 @@
     settings.inputMode = radio('inputMode') || 'direct';
     settings.sound = f.sound.checked;
     settings.tiebreak = radio('tiebreak') === 'true';
+    syncOptUI();
     normalizeTiebreak();
     clearPending();
     save();
