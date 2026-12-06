@@ -8,7 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 1200;
-  const APP_VERSION = 'v6'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const APP_VERSION = 'v7'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -17,6 +17,7 @@
     setLength: 6,        // 6 | 4
     inputMode: 'direct', // 'direct' | 'double'
     sound: true,
+    tiebreak: false,     // false = bei 6:6 (bzw. 4:4) normal weiter, Satz mit 2 Games Vorsprung
     // Controller-Belegung (anlernbar in den Einstellungen).
     // {t:'pad', i:<Button-Index>} oder {t:'key', code, key}
     // Standard: L1 = Team links, R1 = Team rechts, B = Undo (Standard-Gamepad-Layout)
@@ -49,6 +50,7 @@
       settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
       settings.binds = Object.assign(JSON.parse(DEFAULT_BINDS), settings.binds || {});
       if (d.match && d.match.points && d.match.games) match = d.match;
+      normalizeTiebreak();
       if (Array.isArray(d.history)) history = d.history;
     } catch (e) {
       console.warn('Spielstand konnte nicht geladen werden', e);
@@ -71,6 +73,14 @@
   // Spiellogik
   // ------------------------------------------------------------------
   const setsWon = (t) => match.sets.filter((s) => s.winner === t).length;
+
+  // Tie-Break abgeschaltet, aber ein laufender Tie-Break gespeichert → als normales Game neu beginnen
+  function normalizeTiebreak() {
+    if (!settings.tiebreak && match.tiebreak) {
+      match.tiebreak = false;
+      match.points = { a: 0, b: 0 };
+    }
+  }
 
   function pushHistory() {
     history.push(JSON.stringify(match));
@@ -115,7 +125,7 @@
       // Kein Match-Ende: es wird einfach mit dem nächsten Satz weitergezählt.
       return 'set';
     }
-    if (g.a === N && g.b === N) match.tiebreak = true;
+    if (settings.tiebreak && g.a === N && g.b === N) match.tiebreak = true;
     return 'game';
   }
 
@@ -202,6 +212,7 @@
     $('modeInfo').textContent = [
       settings.deuce === 'golden' ? 'Golden Point' : 'Vorteil',
       settings.setLength == 4 ? 'Kurzsatz (4)' : 'Satz bis 6',
+      settings.tiebreak ? 'Tie-Break' : 'ohne Tie-Break',
       settings.inputMode === 'double' ? 'Doppelklick' : 'Direkt'
     ].join(' · ');
   }
@@ -509,6 +520,8 @@
     settings.setLength = Number(radio('setLength') || 6);
     settings.inputMode = radio('inputMode') || 'direct';
     settings.sound = f.sound.checked;
+    settings.tiebreak = radio('tiebreak') === 'true';
+    normalizeTiebreak();
     clearPending();
     save();
     render();

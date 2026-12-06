@@ -86,8 +86,14 @@
 
       <fieldset>
         <legend>Satzlänge</legend>
-        <label class="opt"><input type="radio" name="setLength" value="6"> Bis 6 Games (Tie-Break bei 6:6)</label>
-        <label class="opt"><input type="radio" name="setLength" value="4"> Kurzsatz bis 4 Games (Tie-Break bei 4:4)</label>
+        <label class="opt"><input type="radio" name="setLength" value="6"> Bis 6 Games</label>
+        <label class="opt"><input type="radio" name="setLength" value="4"> Kurzsatz bis 4 Games</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Bei Gleichstand 6:6 (bzw. 4:4)</legend>
+        <label class="opt"><input type="radio" name="tiebreak" value="false"> Normal weiterspielen (Satz mit 2 Games Vorsprung, z. B. 8:6)</label>
+        <label class="opt"><input type="radio" name="tiebreak" value="true"> Tie-Break bis 7 Punkte</label>
       </fieldset>
 
       <fieldset>
