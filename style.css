@@ -373,21 +373,3 @@ legend { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: 0
   font-weight: 900;
 }
 .opt input { accent-color: #000; }
-
-/* Fernbedienung */
-.remote { flex-direction: column; align-items: stretch; }
-.remote-row { display: flex; align-items: flex-end; gap: 1em; }
-.remote-row label { flex: 1 1 auto; }
-.remote-row input[type="text"] { text-transform: none !important; font-family: ui-monospace, "Roboto Mono", monospace; }
-.remote code, .remote-urls code {
-  font-family: ui-monospace, "Roboto Mono", monospace;
-  font-size: 14px;
-  color: #fff;
-  background: #1c1c1c;
-  padding: 0.1em 0.35em;
-  border-radius: 5px;
-  word-break: break-all;
-  user-select: all;
-  -webkit-user-select: all;
-}
-.remote-urls { list-style: none; display: flex; flex-direction: column; gap: 0.4em; font-size: 14px; color: #aaa; }

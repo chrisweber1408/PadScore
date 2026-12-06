@@ -8,7 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 1200;
-  const APP_VERSION = 'v9'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const APP_VERSION = 'v10'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -21,9 +21,7 @@
     // Controller-Belegung (anlernbar in den Einstellungen).
     // {t:'pad', i:<Button-Index>} oder {t:'key', code, key}
     // Standard: L1 = Team links, R1 = Team rechts, B = Undo (Standard-Gamepad-Layout)
-    binds: { a: { t: 'pad', i: 4 }, b: { t: 'pad', i: 5 }, undo: { t: 'pad', i: 1 } },
-    remote: false,       // Fernbedienung über ntfy.sh (Apple Watch / iPhone)
-    remoteTopic: ''      // geheimer Kanalname, wird beim ersten Start erzeugt
+    binds: { a: { t: 'pad', i: 4 }, b: { t: 'pad', i: 5 }, undo: { t: 'pad', i: 1 } }
   };
   const DEFAULT_BINDS = JSON.stringify(DEFAULT_SETTINGS.binds);
 
@@ -525,9 +523,6 @@
       r.checked = String(settings[r.name]) === r.value;
     });
     f.sound.checked = !!settings.sound;
-    f.remote.checked = !!settings.remote;
-    f.remoteTopic.value = settings.remoteTopic;
-    updateRemoteUI();
     syncOptUI();
     updateBindUI();
     $('settingsModal').hidden = false;
@@ -543,91 +538,11 @@
     settings.inputMode = radio('inputMode') || 'direct';
     settings.sound = f.sound.checked;
     settings.tiebreak = radio('tiebreak') === 'true';
-    settings.remote = f.remote.checked;
-    const topic = cleanTopic(f.remoteTopic.value);
-    if (topic) settings.remoteTopic = topic;
     syncOptUI();
     normalizeTiebreak();
     clearPending();
     save();
     render();
-    scheduleRemoteConnect();
-    updateRemoteUI();
-  }
-
-  // ------------------------------------------------------------------
-  // Fernbedienung (Apple Watch / iPhone) über ntfy.sh
-  // Die Watch ruft per Kurzbefehl https://ntfy.sh/<kanal>/publish?message=links auf,
-  // diese Seite empfängt die Nachricht per Server-Sent Events und zählt den Punkt.
-  // ------------------------------------------------------------------
-  const REMOTE_BASE = 'https://ntfy.sh/';
-  const REMOTE_MAX_AGE_S = 30; // ältere Nachrichten (z. B. nach Verbindungsabbruch) ignorieren
-  const REMOTE_WORDS = {
-    links: 'a', left: 'a', a: 'a', l: 'a',
-    rechts: 'b', right: 'b', b: 'b', r: 'b',
-    undo: 'undo', 'zurück': 'undo', zurueck: 'undo', u: 'undo'
-  };
-  let remoteES = null;
-  let remoteTimer = null;
-  const remoteSeen = new Set();
-
-  function cleanTopic(s) {
-    return String(s || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
-  }
-
-  function newTopic() {
-    const bytes = new Uint8Array(10);
-    crypto.getRandomValues(bytes);
-    return 'padscore-' + Array.from(bytes, (b) => (b % 36).toString(36)).join('');
-  }
-
-  function setRemoteBadge(text, ok) {
-    const el = $('badgeRemote');
-    if (!text) { el.hidden = true; return; }
-    el.hidden = false;
-    el.innerHTML = 'Watch: <span class="' + (ok ? 'on' : 'off') + '">' + text + '</span>';
-  }
-
-  function updateRemoteUI() {
-    const t = settings.remoteTopic;
-    document.querySelectorAll('[data-remote-url]').forEach((el) => {
-      el.textContent = REMOTE_BASE + t + '/publish?message=' + el.dataset.remoteUrl;
-    });
-    $('remoteHelper').textContent = location.origin + location.pathname.replace(/[^/]*$/, '') + 'watch.html#' + t;
-  }
-
-  function disconnectRemote() {
-    if (remoteES) { remoteES.close(); remoteES = null; }
-  }
-
-  function connectRemote() {
-    disconnectRemote();
-    updateRemoteUI();
-    if (!settings.remote || !settings.remoteTopic || !window.EventSource) { setRemoteBadge(null); return; }
-    setRemoteBadge('verbinde …', false);
-    const es = new EventSource(REMOTE_BASE + encodeURIComponent(settings.remoteTopic) + '/sse');
-    remoteES = es;
-    es.onopen = () => setRemoteBadge('verbunden', true);
-    es.onerror = () => setRemoteBadge(navigator.onLine === false ? 'offline' : 'getrennt', false); // EventSource verbindet sich selbst neu
-    es.onmessage = (ev) => {
-      let d;
-      try { d = JSON.parse(ev.data); } catch (e) { return; }
-      if (d.event && d.event !== 'message') return;
-      if (d.id) { if (remoteSeen.has(d.id)) return; remoteSeen.add(d.id); }
-      if (d.time && Date.now() / 1000 - d.time > REMOTE_MAX_AGE_S) return;
-      const action = REMOTE_WORDS[String(d.message || '').trim().toLowerCase()];
-      $('badgeKey').textContent = 'Watch: ' + (action ? ACTION_NAMES[action] : '„' + String(d.message || '').slice(0, 20) + '“ (unbekannt)');
-      if (!action || openModal()) return;
-      trigger(action, false); // bewusst ausgelöst → kein Doppelklick nötig
-    };
-  }
-
-  function scheduleRemoteConnect() {
-    const key = settings.remote + '|' + settings.remoteTopic;
-    if (scheduleRemoteConnect.last === key) return;
-    scheduleRemoteConnect.last = key;
-    clearTimeout(remoteTimer);
-    remoteTimer = setTimeout(connectRemote, 600);
   }
 
   // ------------------------------------------------------------------
@@ -771,10 +686,6 @@
       btn.addEventListener('click', () => startLearning(btn.dataset.learn));
     });
     $('bindsReset').addEventListener('click', resetBinds);
-    $('remoteNew').addEventListener('click', () => {
-      $('settingsForm').remoteTopic.value = newTopic();
-      readSettings();
-    });
     $('soundTest').addEventListener('click', () => {
       // Spielt alle Töne nacheinander – auch wenn der Ton gerade stumm ist
       [['a', 0], ['b', 450], ['game', 900], ['undo', 1600]].forEach(([n, ms]) => {
@@ -803,12 +714,6 @@
     if (navigator.getGamepads) requestAnimationFrame(pollGamepads);
 
     $('badgeVer').textContent = APP_VERSION;
-
-    // Fernbedienung: Kanal beim ersten Start erzeugen, dann ggf. verbinden
-    if (!settings.remoteTopic) { settings.remoteTopic = newTopic(); save(); }
-    scheduleRemoteConnect();
-    updateRemoteUI();
-    window.addEventListener('online', () => { if (settings.remote) connectRemote(); });
 
     // Offline-Support
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
