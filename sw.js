@@ -1,13 +1,14 @@
 /* Service Worker – relative Pfade, funktioniert auch unter
    https://<user>.github.io/<repo>/  */
-const CACHE = 'padel-scoreboard-v8';
+const CACHE = 'padel-scoreboard-v9';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './watch.html'
 ];
 const NETWORK_TIMEOUT_MS = 3000;
 

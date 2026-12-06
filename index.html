@@ -51,7 +51,7 @@
   </main>
 
   <div class="badge" id="badge">
-    <span id="badgeWake">Wake Lock: –</span> · <span id="badgeKey">Taste: –</span> · <span id="badgeVer"></span>
+    <span id="badgeWake">Wake Lock: –</span> · <span id="badgeKey">Taste: –</span> · <span id="badgeRemote" hidden></span> <span id="badgeVer"></span>
   </div>
 
   <div class="toast" id="toast" hidden></div>
@@ -108,6 +108,22 @@
         <div class="bind-row"><span>Team rechts</span><button class="btn small bind" type="button" data-learn="b"></button></div>
         <div class="bind-row"><span>Undo</span><button class="btn small bind" type="button" data-learn="undo"></button></div>
         <button class="btn small" type="button" id="bindsReset">Standard (L1 / R1 / B)</button>
+      </fieldset>
+
+      <fieldset class="remote">
+        <legend>Fernbedienung: Apple Watch / iPhone (braucht Internet)</legend>
+        <label class="opt"><input type="checkbox" name="remote"> Fernbedienung aktiv</label>
+        <div class="remote-row">
+          <label>Geheimer Kanal<input type="text" name="remoteTopic" maxlength="64" spellcheck="false" autocapitalize="off"></label>
+          <button class="btn small" type="button" id="remoteNew">Neuen Kanal erzeugen</button>
+        </div>
+        <p class="help">Einrichtung am iPhone – diese Seite öffnen, sie enthält Anleitung, Links und Test-Knöpfe: <code id="remoteHelper"></code></p>
+        <p class="help">Links für die Kurzbefehle („Inhalte von URL abrufen“):</p>
+        <ul class="remote-urls">
+          <li>Team links: <code data-remote-url="links"></code></li>
+          <li>Team rechts: <code data-remote-url="rechts"></code></li>
+          <li>Undo: <code data-remote-url="undo"></code></li>
+        </ul>
       </fieldset>
 
       <fieldset>
