@@ -8,7 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 1200;
-  const APP_VERSION = 'v13'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const APP_VERSION = 'v14'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -258,32 +258,79 @@
   }
 
   // ------------------------------------------------------------------
-  // Punkte maximal groß: Schriftgröße so wählen, dass die Ziffern den
-  // freien Platz der Team-Hälfte ausfüllen. Beide Seiten gleich groß,
-  // Referenz "40", damit die Größe zwischen 0/15/30/40 nicht springt.
+  // Ziffern maximal groß und optisch mittig:
+  // - Punkte: so breit wie die Team-Hälfte erlaubt (Referenz "40", beide Seiten gleich groß)
+  // - Games: bekommen die restliche Höhe
+  // - Verschiebung nach der sichtbaren Ziffernform, denn die Schrift reserviert
+  //   oberhalb der Ziffern Platz für Akzente → ohne Korrektur sitzen sie zu tief.
   // ------------------------------------------------------------------
   let measureCtx = null;
+  const metricsCache = {};
 
-  function textWidthAt100(text, family) {
+  function measure(text, family) {
     if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
     measureCtx.font = '900 100px ' + family;
-    return measureCtx.measureText(text).width * 0.97; // letter-spacing -0.03em
+    return measureCtx.measureText(text);
+  }
+
+  const widthAt100 = (text, family) => measure(text, family).width * 0.97; // letter-spacing -0.03em
+
+  // Ziffern-Metrik bei 100px: sichtbare Höhe und Abstand Ziffernmitte ↔ Zeilenmitte
+  function digitMetrics(family) {
+    if (metricsCache[family]) return metricsCache[family];
+    const m = measure('0123456789', family);
+    const asc = m.actualBoundingBoxAscent || 72;
+    const desc = m.actualBoundingBoxDescent || 0;
+    const fa = m.fontBoundingBoxAscent;
+    const fd = m.fontBoundingBoxDescent;
+    // Wie weit die sichtbare Ziffernmitte unter der Zeilenmitte liegt (Anteil der Schriftgröße)
+    const shift = (fa != null && fd != null) ? ((fa - fd) / 2 + (desc - asc) / 2) / 100 : 0;
+    return (metricsCache[family] = { ink: (asc + desc) / 100, shift });
   }
 
   function fitPoints() {
-    const els = [$('pointsA'), $('pointsB')];
-    els.forEach((el) => { el.style.fontSize = '10px'; }); // Platz ohne Einfluss des Inhalts messen
-    const family = getComputedStyle(els[0]).fontFamily;
-    let size = Infinity;
-    els.forEach((el) => {
-      const w = el.clientWidth * 0.94;
-      const h = el.clientHeight;
-      if (!w || !h) return;
-      const ref = Math.max(textWidthAt100(el.textContent, family), textWidthAt100('40', family));
-      size = Math.min(size, (w / ref) * 100, h / 0.86);
+    const pts = [$('pointsA'), $('pointsB')];
+    const gms = [$('gamesA'), $('gamesB')];
+    const team = $('teamA');
+    const cs = getComputedStyle(team);
+    const H = team.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const W = team.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (!H || !W) return;
+    const family = getComputedStyle(pts[0]).fontFamily;
+    const dm = digitMetrics(family);
+    const head = team.querySelector('.team-head').offsetHeight;
+    const label = team.querySelector('.games .label').offsetWidth;
+    const GAMES_CHROME_V = 14;              // Rahmen + Innenabstand oben/unten
+    const GAMES_CHROME_H = 6 + 22 + 8;      // Rahmen + Innenabstand links/rechts + Lücke
+    const GAP = Math.max(8, H * 0.03);      // Luft zwischen Punkten und Games
+    const PTS_ROOM = 1.12;                  // Punkte-Bereich = sichtbare Höhe × 1,12
+
+    // 1) Punkte nach Breite
+    const ref = Math.max(...pts.map((el) => widthAt100(el.textContent, family)), widthAt100('40', family));
+    let S = (W * 0.95 / ref) * 100;
+
+    // 2) Games bekommen die restliche Höhe (höchstens 75 % der Punkte, mindestens 40px)
+    const gRef = Math.max(...gms.map((el) => widthAt100(el.textContent, family)), widthAt100('0', family)) / 100;
+    const gMaxW = (W * 0.9 - label - GAMES_CHROME_H) / gRef;
+    let G = H - head - GAP - GAMES_CHROME_V - S * dm.ink * PTS_ROOM;
+    G = Math.min(G, S * 0.75, gMaxW);
+    const G_RATIO = 0.4; // Games mindestens 40 % der Punktegröße
+    if (G < S * G_RATIO) { // zu wenig Höhe (z. B. Hochformat): Punkte verkleinern, Höhe aufteilen
+      const rest = H - head - GAP - GAMES_CHROME_V;
+      S = Math.min(S, rest / (dm.ink * PTS_ROOM + G_RATIO));
+      G = Math.min(S * G_RATIO, gMaxW);
+    }
+    S = Math.max(40, Math.floor(S));
+    G = Math.max(24, Math.floor(G));
+
+    pts.forEach((el) => {
+      el.style.fontSize = S + 'px';
+      el.style.transform = 'translateY(' + (-dm.shift * S).toFixed(1) + 'px)';
     });
-    if (!isFinite(size)) size = 120;
-    els.forEach((el) => { el.style.fontSize = Math.floor(size) + 'px'; });
+    gms.forEach((el) => {
+      el.style.fontSize = G + 'px';
+      el.style.transform = 'translateY(' + (-dm.shift * G).toFixed(1) + 'px)';
+    });
   }
 
   function flashTeam(t) {

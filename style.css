@@ -433,3 +433,11 @@ legend { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: 0
 /* Games-Ziffer nicht an den Rahmen stoßen lassen */
 .games { padding: 0.12em 0.7em; }
 .games .val { line-height: 1; }
+
+/* v14: Games-Größe kommt aus app.js; Box-Höhe = Schriftgröße, Ziffer optisch zentriert */
+.games { padding: 4px 0.7em; }
+.games .val { line-height: 1; display: inline-block; }
+/* Hochformat: Spaltenregel aus v12 hier wieder auf eine Spalte zurücksetzen (muss nach ihr stehen) */
+@media (orientation: portrait) {
+  .board { grid-template-columns: 1fr; grid-template-rows: 1fr auto 1fr; }
+}
