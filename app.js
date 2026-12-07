@@ -8,7 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 1200;
-  const APP_VERSION = 'v11'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const APP_VERSION = 'v12'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -253,6 +253,37 @@
       settings.tiebreak ? 'Tie-Break' : 'ohne Tie-Break',
       settings.inputMode === 'double' ? 'Doppelklick' : 'Direkt'
     ].join(' · ');
+
+    fitPoints();
+  }
+
+  // ------------------------------------------------------------------
+  // Punkte maximal groß: Schriftgröße so wählen, dass die Ziffern den
+  // freien Platz der Team-Hälfte ausfüllen. Beide Seiten gleich groß,
+  // Referenz "40", damit die Größe zwischen 0/15/30/40 nicht springt.
+  // ------------------------------------------------------------------
+  let measureCtx = null;
+
+  function textWidthAt100(text, family) {
+    if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+    measureCtx.font = '900 100px ' + family;
+    return measureCtx.measureText(text).width * 0.97; // letter-spacing -0.03em
+  }
+
+  function fitPoints() {
+    const els = [$('pointsA'), $('pointsB')];
+    els.forEach((el) => { el.style.fontSize = '10px'; }); // Platz ohne Einfluss des Inhalts messen
+    const family = getComputedStyle(els[0]).fontFamily;
+    let size = Infinity;
+    els.forEach((el) => {
+      const w = el.clientWidth * 0.94;
+      const h = el.clientHeight;
+      if (!w || !h) return;
+      const ref = Math.max(textWidthAt100(el.textContent, family), textWidthAt100('40', family));
+      size = Math.min(size, (w / ref) * 100, h / 0.86);
+    });
+    if (!isFinite(size)) size = 120;
+    els.forEach((el) => { el.style.fontSize = Math.floor(size) + 'px'; });
   }
 
   function flashTeam(t) {
@@ -696,6 +727,13 @@
     load();
     render();
     updateFullscreenButton();
+
+    // Ziffern bei Größenänderung (Vollbild, Drehen) neu einpassen
+    let fitTimer = null;
+    const refit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitPoints, 80); };
+    window.addEventListener('resize', refit);
+    document.addEventListener('fullscreenchange', refit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitPoints);
 
     window.addEventListener('keydown', onKeyDown);
 

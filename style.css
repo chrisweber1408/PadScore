@@ -396,3 +396,28 @@ legend { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: 0
   white-space: nowrap;
   box-shadow: 0 0 0 6px #000, 0 0 0 10px #fff;
 }
+
+/* ---------- Maximale Ziffern (v12) ----------
+   Die aktuellen Punkte füllen den freien Platz der Team-Hälfte;
+   die Schriftgröße setzt app.js (fitPoints) passend zu Breite und Höhe. */
+.board { grid-template-columns: 1fr minmax(120px, 14vw) 1fr; }
+.team { padding: 1vh 1vw 1.5vh; margin: 0 0.6vw 1vh; }
+.name { font-size: clamp(18px, 5.5vh, 52px); }
+.points {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  line-height: 0.86;
+  white-space: nowrap;
+}
+.games { padding: 0 0.7em; gap: 0.5em; }
+.games .label { font-size: clamp(11px, 2.2vh, 22px); }
+.games .val { font-size: clamp(44px, 21vh, 210px); line-height: 0.95; }
+.phase { font-size: clamp(12px, 2.6vh, 26px); overflow-wrap: anywhere; }
+@media (orientation: portrait) {
+  .games .val { font-size: clamp(32px, 9vh, 120px); }
+}
