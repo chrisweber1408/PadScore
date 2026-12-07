@@ -17,6 +17,7 @@
     <button id="btnFullscreen" class="btn primary" type="button">⛶ Vollbild starten</button>
     <div id="modeInfo" class="mode-info"></div>
     <div class="bar-right">
+      <button id="btnSwap" class="btn" type="button" aria-label="Seiten tauschen">⇄ Seiten</button>
       <button id="btnNew" class="btn" type="button">Neues Match</button>
       <button id="btnSettings" class="btn" type="button" aria-label="Einstellungen">⚙ Einstellungen</button>
     </div>
@@ -74,8 +75,8 @@
       <h2>Einstellungen</h2>
 
       <div class="row two">
-        <label>Team links<input type="text" name="nameA" maxlength="16"></label>
-        <label>Team rechts<input type="text" name="nameB" maxlength="16"></label>
+        <label>Team A (startet links)<input type="text" name="nameA" maxlength="16"></label>
+        <label>Team B (startet rechts)<input type="text" name="nameB" maxlength="16"></label>
       </div>
 
       <fieldset>
@@ -94,6 +95,11 @@
         <legend>Bei Gleichstand 6:6 (bzw. 4:4)</legend>
         <label class="opt"><input type="radio" name="tiebreak" value="false"> Kein Tie-Break: nächstes Game entscheidet (7:6)</label>
         <label class="opt"><input type="radio" name="tiebreak" value="true"> Tie-Break bis 7 Punkte</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Seitenwechsel</legend>
+        <label class="opt"><input type="checkbox" name="autoSwap"> Nach jedem Satz automatisch Seiten tauschen</label>
       </fieldset>
 
       <fieldset>

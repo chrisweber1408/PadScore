@@ -373,3 +373,26 @@ legend { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: 0
   font-weight: 900;
 }
 .opt input { accent-color: #000; }
+
+/* Seitenwechsel: Team-Bereiche im Grid tauschen */
+.board.swapped .team-a { grid-column: 3; grid-row: 1; }
+.board.swapped .team-b { grid-column: 1; grid-row: 1; }
+.board.swapped .center { grid-column: 2; grid-row: 1; }
+@media (orientation: portrait) {
+  .board.swapped .team-a { grid-column: 1; grid-row: 3; }
+  .board.swapped .team-b { grid-column: 1; grid-row: 1; }
+  .board.swapped .center { grid-column: 1; grid-row: 2; }
+}
+
+/* Großer Hinweis (Seitenwechsel) */
+.toast.big {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  font-size: clamp(28px, 11vh, 110px);
+  padding: 0.35em 0.8em;
+  border-radius: 20px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  box-shadow: 0 0 0 6px #000, 0 0 0 10px #fff;
+}

@@ -8,7 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 1200;
-  const APP_VERSION = 'v10'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const APP_VERSION = 'v11'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -17,6 +17,7 @@
     setLength: 6,        // 6 | 4
     inputMode: 'direct', // 'direct' | 'double'
     sound: true,
+    autoSwap: true,      // Seitenwechsel nach jedem Satz
     tiebreak: false,     // false = bei 6:6 (bzw. 4:4) entscheidet das nächste Game (7:6), true = Tie-Break
     // Controller-Belegung (anlernbar in den Einstellungen).
     // {t:'pad', i:<Button-Index>} oder {t:'key', code, key}
@@ -102,10 +103,36 @@
       event = winGame(t);
     }
 
+    // Seitenwechsel nach jedem Satz (gehört zum Spielstand → Undo nimmt ihn mit zurück)
+    const swap = event === 'set' && settings.autoSwap;
+    if (swap) match.swapped = !match.swapped;
+
     save();
     render();
     flashTeam(t);
-    sound(event === 'point' ? t : event);
+    sound(event === 'point' ? sideOf(t) : event);
+    if (swap) announceSwap();
+  }
+
+  // ------------------------------------------------------------------
+  // Seiten: Team A startet links, Team B rechts. match.swapped = getauscht.
+  // Controller/Touch arbeiten mit Seiten ('a' = links, 'b' = rechts),
+  // die Spiellogik mit Teams ('a' / 'b').
+  // ------------------------------------------------------------------
+  const teamAt = (side) => (match.swapped ? other(side) : side); // Seite → Team
+  const sideOf = (team) => (match.swapped ? other(team) : team); // Team → Seite
+
+  function swapSides() {
+    pushHistory();
+    match.swapped = !match.swapped;
+    save();
+    render();
+    announceSwap();
+  }
+
+  function announceSwap() {
+    showToast('⇄ SEITENWECHSEL', 3000, true);
+    setTimeout(() => sound('swap'), 700);
   }
 
   function winGame(t) {
@@ -189,7 +216,8 @@
   function setChip(s) {
     const a = '<span class="' + (s.winner === 'a' ? 'wa' : '') + '">' + s.a + (s.tb != null && s.winner === 'b' ? '<sup>' + s.tb + '</sup>' : '') + '</span>';
     const b = '<span class="' + (s.winner === 'b' ? 'wb' : '') + '">' + s.b + (s.tb != null && s.winner === 'a' ? '<sup>' + s.tb + '</sup>' : '') + '</span>';
-    return '<div class="chip">' + a + ':' + b + '</div>';
+    // Reihenfolge wie aktuell angezeigt: linkes Team zuerst
+    return '<div class="chip">' + (match.swapped ? b + ':' + a : a + ':' + b) + '</div>';
   }
 
   function render() {
@@ -208,6 +236,8 @@
     $('gamesB').textContent = match.games.b;
     $('setsA').textContent = 'SÄTZE ' + setsWon('a');
     $('setsB').textContent = 'SÄTZE ' + setsWon('b');
+    // Seitenwechsel: Team-Bereiche im Grid tauschen (CSS)
+    document.querySelector('.board').classList.toggle('swapped', !!match.swapped);
 
     const phase = $('phase');
     phase.textContent = v.phase;
@@ -264,9 +294,9 @@
   }
 
   const SOUNDS = {
-    // Team A: ein tiefer Ton
+    // Punkt linke Seite: ein tiefer Ton
     a: () => tone(440, 0, 0.22, 'square', 0.18),
-    // Team B: zwei hohe kurze Töne
+    // Punkt rechte Seite: zwei hohe kurze Töne
     b: () => { tone(988, 0, 0.1, 'square', 0.16); tone(988, 0.14, 0.1, 'square', 0.16); },
     // Spielgewinn: aufsteigender Dreiklang
     game: () => { tone(523, 0, 0.14, 'triangle', 0.35); tone(659, 0.13, 0.14, 'triangle', 0.35); tone(784, 0.26, 0.28, 'triangle', 0.35); },
@@ -276,6 +306,8 @@
     undo: () => tone(700, 0, 0.28, 'sawtooth', 0.14, 220),
     // Doppelklick-Modus: erster Druck registriert
     arm: () => tone(1500, 0, 0.035, 'sine', 0.12),
+    // Seitenwechsel: hoch-runter-Gleitton, zweimal
+    swap: () => { tone(330, 0, 0.3, 'triangle', 0.3, 880); tone(880, 0.32, 0.3, 'triangle', 0.3, 330); tone(330, 0.7, 0.3, 'triangle', 0.3, 880); tone(880, 1.02, 0.3, 'triangle', 0.3, 330); },
     error: () => tone(140, 0, 0.25, 'square', 0.15)
   };
 
@@ -308,10 +340,13 @@
     $('btnUndo').textContent = '↶ Undo';
   }
 
+  // action: 'a' = linke Seite, 'b' = rechte Seite, 'undo'
   function run(action) {
     if (action === 'undo') undo();
-    else addPoint(action);
+    else addPoint(teamAt(action));
   }
+
+  const sectionOfSide = (side) => $(teamAt(side) === 'a' ? 'teamA' : 'teamB');
 
   function trigger(action, fromController) {
     if (fromController && settings.inputMode === 'double') {
@@ -322,8 +357,7 @@
       } else {
         clearPending();
         pending = { action, time: now, timer: setTimeout(clearPending, DOUBLE_MS) };
-        if (action === 'a') $('teamA').classList.add('pending');
-        if (action === 'b') $('teamB').classList.add('pending');
+        if (action === 'a' || action === 'b') sectionOfSide(action).classList.add('pending');
         if (action === 'undo') { $('btnUndo').classList.add('pending'); $('btnUndo').textContent = '↶ NOCHMAL'; }
         sound('arm');
       }
@@ -523,6 +557,7 @@
       r.checked = String(settings[r.name]) === r.value;
     });
     f.sound.checked = !!settings.sound;
+    f.autoSwap.checked = !!settings.autoSwap;
     syncOptUI();
     updateBindUI();
     $('settingsModal').hidden = false;
@@ -537,6 +572,7 @@
     settings.setLength = Number(radio('setLength') || 6);
     settings.inputMode = radio('inputMode') || 'direct';
     settings.sound = f.sound.checked;
+    settings.autoSwap = f.autoSwap.checked;
     settings.tiebreak = radio('tiebreak') === 'true';
     syncOptUI();
     normalizeTiebreak();
@@ -604,12 +640,13 @@
   }
 
   let toastTimer = null;
-  function showToast(text) {
+  function showToast(text, ms, big) {
     const t = $('toast');
     t.textContent = text;
+    t.classList.toggle('big', !!big);
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 1500);
+    toastTimer = setTimeout(() => { t.hidden = true; }, ms || 1500);
   }
 
   function onPopState(e) {
@@ -663,8 +700,10 @@
     window.addEventListener('keydown', onKeyDown);
 
     // Touch-Flächen
-    $('teamA').addEventListener('click', () => trigger('a', false));
-    $('teamB').addEventListener('click', () => trigger('b', false));
+    // Touch: Fläche gehört zum Team, Aktion ist die Seite, auf der es gerade steht
+    $('teamA').addEventListener('click', () => trigger(sideOf('a'), false));
+    $('teamB').addEventListener('click', () => trigger(sideOf('b'), false));
+    $('btnSwap').addEventListener('click', blurAfter(swapSides));
     $('btnUndo').addEventListener('click', blurAfter(() => undo()));
 
     // Leiste
