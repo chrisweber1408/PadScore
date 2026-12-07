@@ -421,3 +421,15 @@ legend { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: 0
 @media (orientation: portrait) {
   .games .val { font-size: clamp(32px, 9vh, 120px); }
 }
+
+/* v13: Status-Badge bekommt eine eigene schmale Zeile unten statt über den Games zu liegen */
+.badge {
+  position: static;
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin: 0 8px 3px;
+  padding: 1px 7px;
+}
+/* Games-Ziffer nicht an den Rahmen stoßen lassen */
+.games { padding: 0.12em 0.7em; }
+.games .val { line-height: 1; }

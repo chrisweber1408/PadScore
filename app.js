@@ -8,7 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 1200;
-  const APP_VERSION = 'v12'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const APP_VERSION = 'v13'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
