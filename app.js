@@ -8,7 +8,7 @@
   const STORE_KEY = 'padel-scoreboard-v1';
   const HISTORY_MAX = 1000;
   const DOUBLE_MS = 1200;
-  const APP_VERSION = 'v14'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
+  const APP_VERSION = 'v15'; // bei jeder Änderung zusammen mit CACHE in sw.js erhöhen
 
   const DEFAULT_SETTINGS = {
     nameA: 'TEAM A',
@@ -400,7 +400,10 @@
   const KEY_MAP = {
     ArrowLeft: 'a', a: 'a', A: 'a', w: 'a', W: 'a',
     ArrowRight: 'b', d: 'b', D: 'b', k: 'b', K: 'b',
-    Backspace: 'undo', Escape: 'undo', z: 'undo', Z: 'undo', x: 'undo', X: 'undo'
+    Backspace: 'undo', Escape: 'undo', z: 'undo', Z: 'undo', x: 'undo', X: 'undo',
+    // Bluetooth-Medienfernbedienung (z. B. Armband): ⏮ = links, ⏭ = rechts, ⏯ = Undo
+    MediaTrackPrevious: 'a', MediaTrackNext: 'b',
+    MediaPlayPause: 'undo', MediaPlay: 'undo', MediaPause: 'undo'
   };
   // Fallback über physische Tastencodes (z. B. deutsches Layout: Z/Y vertauscht)
   const CODE_MAP = {
